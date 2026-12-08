@@ -11,7 +11,7 @@ INCLUDE_DIRS := $(shell find $(SRC_DIR) -type d | sort)
 CPPFLAGS := $(addprefix -I,$(INCLUDE_DIRS))
 
 C_STANDARD := -std=c17
-WARNINGS := -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+WARNINGS := -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=incompatible-pointer-types
 
 CONFIG ?= debug
 ifeq ($(CONFIG),release)

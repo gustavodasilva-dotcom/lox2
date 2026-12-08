@@ -16,8 +16,8 @@
   reallocateArray(pointer, arena, sizeof(type) * (oldCount), 0, alignof(type))
 
 void *reallocateArray(void *pointer, Arena *arena, size_t oldCount,
-                      size_t newSize, size_t align);
+                      size_t newCount, size_t align);
 
-void *reallocate(Arena *arena, size_t newSize, size_t align);
+void *reallocate(Arena *arena, size_t newCount, size_t align);
 
 #endif
