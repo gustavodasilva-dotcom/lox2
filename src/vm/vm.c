@@ -2,6 +2,7 @@
 
 #include "arena.h"
 #include "common.h"
+#include "compiler.h"
 #include "debug.h"
 #include "memory.h"
 #include "vm.h"
@@ -95,10 +96,9 @@ static InterpretResult run(VM *vm) {
 #undef BINARY_OP
 }
 
-InterpretResult interpret(VM *vm, Chunk *chunk) {
-  vm->chunk = chunk;
-  vm->ip = vm->chunk->code;
-  return run(vm);
+InterpretResult interpret(VM *vm, const char *source) {
+  compile(source);
+  return INTERPRET_OK;
 }
 
 void push(Stack *stack, Value value, Arena *arena) {

@@ -28,7 +28,7 @@ void initVM(VM *vm, Arena *arena);
 
 void freeVM(VM *vm);
 
-InterpretResult interpret(VM *vm, Chunk *chunk);
+InterpretResult interpret(VM *vm, const char *source);
 
 void push(Stack *stack, Value value, Arena *arena);
 

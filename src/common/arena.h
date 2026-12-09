@@ -3,6 +3,8 @@
 
 #include "common.h"
 
+#define ARENA_SIZE 1024 * 1024
+
 #define ARENA_NEW(arena, T) ((T *)allocateArena((arena), sizeof(T), alignof(T)))
 
 typedef struct {
@@ -17,6 +19,6 @@ void *allocateArena(Arena *arena, size_t size, size_t align);
 
 void resetArena(Arena *arena);
 
-void destroyArena(Arena *arena);
+void freeArena(Arena *arena);
 
 #endif

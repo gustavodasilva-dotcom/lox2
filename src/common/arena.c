@@ -55,7 +55,7 @@ void *allocateArena(Arena *arena, size_t size, size_t align) {
 
 void resetArena(Arena *arena) { arena->offset = 0; }
 
-void destroyArena(Arena *arena) {
+void freeArena(Arena *arena) {
   if (arena->data == NULL) {
     return;
   }

@@ -19,7 +19,7 @@ void *reallocateArray(void *pointer, Arena *arena, size_t oldCount,
 
 void *reallocate(Arena *arena, size_t newCount, size_t align) {
   if (newCount == 0) {
-    destroyArena(arena);
+    freeArena(arena);
     return NULL;
   }
 
