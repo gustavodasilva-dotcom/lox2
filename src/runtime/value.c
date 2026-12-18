@@ -17,8 +17,7 @@ void writeValueArray(ValueArray *array, Value value, Arena *arena) {
         GROW_ARRAY(Value, array->values, oldCapacity, array->capacity, arena);
   }
 
-  array->values[array->count] = value;
-  array->count++;
+  array->values[array->count++] = value;
 }
 
 void freeValueArray(ValueArray *array, Arena *arena) {

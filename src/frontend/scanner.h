@@ -1,6 +1,8 @@
 #ifndef lox2_scanner_h
 #define lox2_scanner_h
 
+#include "arena.h"
+
 typedef enum {
   // Single-character tokens.
   TOKEN_LEFT_PAREN,
@@ -27,7 +29,11 @@ typedef enum {
 
   // Literals.
   TOKEN_IDENTIFIER,
-  TOKEN_STRING,
+  TOKEN_STRING_START,
+  TOKEN_STRING_END,
+  TOKEN_INTERPOLATION_START,
+  TOKEN_INTERPOLATION_END,
+  TOKEN_STRING_TEXT,
   TOKEN_NUMBER,
 
   // Keywords.
@@ -52,6 +58,12 @@ typedef enum {
   TOKEN_EOF
 } TokenType;
 
+typedef enum {
+  MODE_CODE,
+  MODE_STRING_TEXT,
+  MODE_INTERPOLATION,
+} ScanMode;
+
 typedef struct {
   TokenType type;
   const char *start;
@@ -61,14 +73,23 @@ typedef struct {
 } Token;
 
 typedef struct {
+  int count;
+  int capacity;
+  ScanMode *modes;
+} ModeStack;
+
+typedef struct {
+  Arena *arena;
   const char *start;
   const char *current;
   int line;
   int column;
+  int startLine;
   int startColumn;
+  ModeStack modeStack;
 } Scanner;
 
-void initScanner(Scanner *scanner, const char *source);
+void initScanner(Scanner *scanner, Arena *arena, const char *source);
 
 Token scanToken(Scanner *scanner);
 

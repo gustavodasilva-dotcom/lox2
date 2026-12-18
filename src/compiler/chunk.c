@@ -43,8 +43,7 @@ static void writeLineArray(LineArray *array, int offset, int line,
         GROW_ARRAY(LineRun, array->runs, oldCapacity, array->capacity, arena);
   }
 
-  array->runs[array->count] = (LineRun){.offset = offset, .line = line};
-  array->count++;
+  array->runs[array->count++] = (LineRun){.offset = offset, .line = line};
 }
 
 void writeChunk(Chunk *chunk, uint8_t byte, int line, Arena *arena) {
@@ -57,8 +56,7 @@ void writeChunk(Chunk *chunk, uint8_t byte, int line, Arena *arena) {
 
   writeLineArray(&chunk->lines, chunk->count, line, arena);
 
-  chunk->code[chunk->count] = byte;
-  chunk->count++;
+  chunk->code[chunk->count++] = byte;
 }
 
 static int addConstant(Chunk *chunk, Value value, Arena *arena) {

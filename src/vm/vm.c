@@ -109,8 +109,7 @@ void push(Stack *stack, Value value, Arena *arena) {
         GROW_ARRAY(Value, stack->values, oldCapacity, stack->capacity, arena);
   }
 
-  stack->values[stack->count] = value;
-  stack->count++;
+  stack->values[stack->count++] = value;
 }
 
 Value pop(Stack *stack) { return stack->values[--stack->count]; }

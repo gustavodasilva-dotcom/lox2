@@ -1,15 +1,54 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "assert.h"
 #include "common.h"
+#include "memory.h"
 #include "scanner.h"
 
-void initScanner(Scanner *scanner, const char *source) {
+static void pushMode(ModeStack *modeStack, ScanMode mode, Arena *arena);
+
+static void initModeStack(ModeStack *modeStack, Arena *arena) {
+  modeStack->count = 0;
+  modeStack->capacity = 0;
+  modeStack->modes = NULL;
+  pushMode(modeStack, MODE_CODE, arena);
+}
+
+static void resetModeStack(ModeStack *modeStack) {
+  // Slot 0 is always 'MODE_CODE'.
+  modeStack->count = 1;
+}
+
+static ScanMode peekMode(ModeStack *modeStack) {
+  return modeStack->modes[modeStack->count - 1];
+}
+
+static void pushMode(ModeStack *modeStack, ScanMode mode, Arena *arena) {
+  if (modeStack->capacity < modeStack->count + 1) {
+    int oldCapacity = modeStack->capacity;
+    modeStack->capacity = GROW_CAPACITY(oldCapacity);
+    modeStack->modes = GROW_ARRAY(ScanMode, modeStack->modes, oldCapacity,
+                                  modeStack->capacity, arena);
+  }
+
+  modeStack->modes[modeStack->count++] = mode;
+}
+
+static void popMode(ModeStack *modeStack) {
+  assert(modeStack->count > 1);  
+  modeStack->count--;
+}
+
+void initScanner(Scanner *scanner, Arena *arena, const char *source) {
+  scanner->arena = arena;
   scanner->start = source;
   scanner->current = source;
   scanner->line = 1;
   scanner->column = 1;
+  scanner->startLine = 1;
   scanner->startColumn = 1;
+  initModeStack(&scanner->modeStack, scanner->arena);
 }
 
 static bool isAlpha(char c) {
@@ -57,6 +96,10 @@ static bool match(Scanner *scanner, char expected) {
   return true;
 }
 
+static bool isInterpolationStart(Scanner *scanner) {
+  return peek(scanner) == '$' && peekNext(scanner) == '{';
+}
+
 static void setTokenLocation(Token *token, int line, int column) {
   token->line = line;
   token->column = column;
@@ -67,7 +110,7 @@ static Token makeToken(Scanner *scanner, TokenType type) {
   token.type = type;
   token.start = scanner->start;
   token.length = (int)(scanner->current - scanner->start);
-  setTokenLocation(&token, scanner->line, scanner->startColumn);
+  setTokenLocation(&token, scanner->startLine, scanner->startColumn);
 
   return token;
 }
@@ -77,7 +120,7 @@ static Token errorToken(Scanner *scanner, const char *message) {
   token.type = TOKEN_ERROR;
   token.start = message;
   token.length = (int)strlen(message);
-  setTokenLocation(&token, scanner->line, scanner->startColumn);
+  setTokenLocation(&token, scanner->startLine, scanner->startColumn);
 
   return token;
 }
@@ -199,18 +242,29 @@ static Token identifier(Scanner *scanner) {
   return makeToken(scanner, identifierType(scanner));
 }
 
-static Token string(Scanner *scanner) {
+static Token beginString(Scanner *scanner) {
+  pushMode(&scanner->modeStack, MODE_STRING_TEXT, scanner->arena);
+  return makeToken(scanner, TOKEN_STRING_START);
+}
+
+static Token scanTextString(Scanner *scanner) {
   while (peek(scanner) != '"' && !isAtEnd(scanner)) {
+    if (isInterpolationStart(scanner)) {
+      return makeToken(scanner, TOKEN_STRING_TEXT);
+    }
     advance(scanner);
   }
 
-  if (isAtEnd(scanner)) {
-    return errorToken(scanner, "Unterminated string.");
-  }
+  return makeToken(scanner, TOKEN_STRING_TEXT);
+}
 
-  // The closing '"'.
+static Token beginInterpolation(Scanner *scanner) {
+  // The '$' and '{' characters.
   advance(scanner);
-  return makeToken(scanner, TOKEN_STRING);
+  advance(scanner);
+
+  pushMode(&scanner->modeStack, MODE_INTERPOLATION, scanner->arena);
+  return makeToken(scanner, TOKEN_INTERPOLATION_START);
 }
 
 static Token number(Scanner *scanner) {
@@ -232,16 +286,37 @@ static Token number(Scanner *scanner) {
 }
 
 Token scanToken(Scanner *scanner) {
-  Token token;
-  if (!skipWhitespace(scanner, &token)) {
-    return token;
+  if (peekMode(&scanner->modeStack) != MODE_STRING_TEXT) {
+    Token token;
+    if (!skipWhitespace(scanner, &token)) {
+      resetModeStack(&scanner->modeStack);
+      return token;
+    }
   }
 
   scanner->start = scanner->current;
+  scanner->startLine = scanner->line;
   scanner->startColumn = scanner->column;
 
   if (isAtEnd(scanner)) {
-    return makeToken(scanner, TOKEN_EOF);
+    switch (peekMode(&scanner->modeStack)) {
+    case MODE_STRING_TEXT:
+      resetModeStack(&scanner->modeStack);
+      return errorToken(scanner, "Unterminated string.");
+    case MODE_INTERPOLATION:
+      resetModeStack(&scanner->modeStack);
+      return errorToken(scanner, "Expected \"}\" to close interpolation.");
+    default:
+      return makeToken(scanner, TOKEN_EOF);
+    }
+  }
+
+  if (peekMode(&scanner->modeStack) == MODE_STRING_TEXT &&
+      peek(scanner) != '"') {
+    if (isInterpolationStart(scanner)) {
+      return beginInterpolation(scanner);
+    }
+    return scanTextString(scanner);
   }
 
   char c = advance(scanner);
@@ -262,6 +337,10 @@ Token scanToken(Scanner *scanner) {
   case '{':
     return makeToken(scanner, TOKEN_LEFT_BRACE);
   case '}':
+    if (peekMode(&scanner->modeStack) == MODE_INTERPOLATION) {
+      popMode(&scanner->modeStack);
+      return makeToken(scanner, TOKEN_INTERPOLATION_END);
+    }
     return makeToken(scanner, TOKEN_RIGHT_BRACE);
   case ';':
     return makeToken(scanner, TOKEN_SEMICOLON);
@@ -291,7 +370,11 @@ Token scanToken(Scanner *scanner) {
                      match(scanner, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
 
   case '"':
-    return string(scanner);
+    if (peekMode(&scanner->modeStack) == MODE_STRING_TEXT) {
+      popMode(&scanner->modeStack);
+      return makeToken(scanner, TOKEN_STRING_END);
+    }
+    return beginString(scanner);
   }
 
   return errorToken(scanner, "Unexpected character.");
