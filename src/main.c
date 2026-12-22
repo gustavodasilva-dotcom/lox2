@@ -2,9 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "arguments.h"
 #include "vm.h"
 
-static void repl(VM *vm) {
+static void repl(VM *vm, Arguments *arguments) {
   char line[1024];
   for (;;) {
     printf("> ");
@@ -14,7 +15,7 @@ static void repl(VM *vm) {
       break;
     }
 
-    interpret(vm, line);
+    interpret(vm, line, arguments);
   }
 }
 
@@ -47,9 +48,9 @@ static char *readFile(const char *path) {
   return buffer;
 }
 
-static void runFile(VM *vm, const char *path) {
-  char *source = readFile(path);
-  InterpretResult result = interpret(vm, source);
+static void runFile(VM *vm, Arguments *arguments) {
+  char *source = readFile(arguments->sourceFile);
+  InterpretResult result = interpret(vm, source, arguments);
   free(source);
 
   if (result == INTERPRET_COMPILE_ERROR) {
@@ -61,27 +62,19 @@ static void runFile(VM *vm, const char *path) {
   }
 }
 
-static void usage() {
-  fprintf(stderr, "Usage: lox2 [path]\n");
-  exit(64);
-}
-
 int main(int argc, const char *argv[]) {
-  Arena arenaVM;
-  initArena(&arenaVM, ARENA_SIZE);
-
   VM vm;
-  initVM(&vm, &arenaVM);
+  initVM(&vm);
 
-  if (argc == 1) {
-    repl(&vm);
-  } else if (argc == 2) {
-    runFile(&vm, argv[1]);
+  Arguments arguments;
+  defineArguments(&arguments, argc, argv);
+
+  if (arguments.sourceFile != NULL) {
+    runFile(&vm, &arguments);
   } else {
-    usage();
+    repl(&vm, &arguments);
   }
 
   freeVM(&vm);
-  freeArena(&arenaVM);
   return 0;
 }

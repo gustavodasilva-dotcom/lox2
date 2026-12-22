@@ -1,8 +1,6 @@
 #ifndef lox2_value_h
 #define lox2_value_h
 
-#include "arena.h"
-
 typedef double Value;
 
 typedef struct {
@@ -13,9 +11,9 @@ typedef struct {
 
 void initValueArray(ValueArray *array);
 
-void writeValueArray(ValueArray *array, Value value, Arena *arena);
+void writeValueArray(ValueArray *array, Value value);
 
-void freeValueArray(ValueArray *array, Arena *arena);
+void freeValueArray(ValueArray *array);
 
 void printValue(Value value);
 

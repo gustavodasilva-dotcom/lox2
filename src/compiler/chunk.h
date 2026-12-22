@@ -1,7 +1,6 @@
 #ifndef lox2_chunk_h
 #define lox2_chunk_h
 
-#include "arena.h"
 #include "common.h"
 #include "value.h"
 
@@ -37,11 +36,11 @@ typedef struct {
 
 void initChunk(Chunk *chunk);
 
-void freeChunk(Chunk *chunk, Arena *arena);
+void freeChunk(Chunk *chunk);
 
-void writeChunk(Chunk *chunk, uint8_t byte, int line, Arena *arena);
+void writeChunk(Chunk *chunk, uint8_t byte, int line);
 
-void writeConstant(Chunk *chunk, Value value, int line, Arena *arena);
+void writeConstant(Chunk *chunk, Value value, int line);
 
 int getChunkLine(const Chunk *chunk, int offset);
 

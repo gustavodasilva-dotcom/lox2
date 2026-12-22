@@ -13,7 +13,6 @@ typedef struct {
 typedef struct {
   Chunk *chunk;
   uint8_t *ip;
-  Arena *arena;
   Stack stack; // TODO: research just-in-time compilation and register-based VMs
                // as an alternative to a stack-based VM.
 } VM;
@@ -24,13 +23,13 @@ typedef enum {
   INTERPRET_RUNTIME_ERROR
 } InterpretResult;
 
-void initVM(VM *vm, Arena *arena);
+void initVM(VM *vm);
 
 void freeVM(VM *vm);
 
-InterpretResult interpret(VM *vm, const char *source);
+InterpretResult interpret(VM *vm, const char *source, Arguments *arguments);
 
-void push(Stack *stack, Value value, Arena *arena);
+void push(Stack *stack, Value value);
 
 Value pop(Stack *stack);
 

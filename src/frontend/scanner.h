@@ -93,4 +93,6 @@ void initScanner(Scanner *scanner, Arena *arena, const char *source);
 
 Token scanToken(Scanner *scanner);
 
+int dumpToken(Token *token, int line);
+
 #endif

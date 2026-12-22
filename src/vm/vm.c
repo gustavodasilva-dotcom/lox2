@@ -1,30 +1,28 @@
 #include <stdio.h>
 
 #include "arena.h"
+#include "array.h"
 #include "common.h"
 #include "compiler.h"
 #include "debug.h"
-#include "memory.h"
 #include "vm.h"
 
-static void initStack(Stack *stack) {
-  stack->count = 0;
-  stack->capacity = 0;
-  stack->values = NULL;
+static void initStack(Stack *stack) { ARRAY_INIT(stack, stack->values); }
+
+static void freeStack(Stack *stack) {
+  HEAP_ARRAY_FREE(stack, stack->values, Value);
 }
 
-static void freeStack(Stack *stack, Arena *arena) {
-  FREE_ARRAY(Value, stack->values, stack->capacity, arena);
-  initStack(stack);
-}
-
-void initVM(VM *vm, Arena *arena) {
-  vm->arena = arena;
-
+void initVM(VM *vm) {
+  vm->chunk = NULL;
+  vm->ip = NULL;
   initStack(&vm->stack);
 }
 
-void freeVM(VM *vm) { freeStack(&vm->stack, vm->arena); }
+void freeVM(VM *vm) {
+  freeStack(&vm->stack);
+  initVM(vm);
+}
 
 static InterpretResult run(VM *vm) {
 #define READ_BYTE() (*vm->ip++)
@@ -34,7 +32,7 @@ static InterpretResult run(VM *vm) {
   do {                                                                         \
     double b = pop(&vm->stack);                                                \
     double a = pop(&vm->stack);                                                \
-    push(&vm->stack, a op b, vm->arena);                                       \
+    push(&vm->stack, a op b);                                                  \
   } while (false)
 
   // TODO: research "direct threaded code" for dispatching.
@@ -54,7 +52,7 @@ static InterpretResult run(VM *vm) {
     switch (instruction = READ_BYTE()) {
     case OP_CONSTANT: {
       Value constant = READ_CONSTANT();
-      push(&vm->stack, constant, vm->arena);
+      push(&vm->stack, constant);
       break;
     }
     case OP_CONSTANT_LONG: {
@@ -62,7 +60,7 @@ static InterpretResult run(VM *vm) {
           ((uint32_t)READ_CONSTANT() << 16 | (uint32_t)READ_CONSTANT() << 8 |
            (uint32_t)READ_CONSTANT());
 
-      push(&vm->stack, constant, vm->arena);
+      push(&vm->stack, constant);
       break;
     }
     case OP_ADD:
@@ -96,20 +94,24 @@ static InterpretResult run(VM *vm) {
 #undef BINARY_OP
 }
 
-InterpretResult interpret(VM *vm, const char *source) {
-  compile(source);
+InterpretResult interpret(VM *vm, const char *source, Arguments *arguments) {
+  Chunk chunk;
+  initChunk(&chunk);
+
+  if (!compile(source, &chunk, arguments)) {
+    freeChunk(&chunk);
+    return INTERPRET_COMPILE_ERROR;
+  }
+
+  vm->chunk = &chunk;
+  vm->ip = vm->chunk->code;
+
+  freeChunk(&chunk);
   return INTERPRET_OK;
 }
 
-void push(Stack *stack, Value value, Arena *arena) {
-  if (stack->capacity < stack->count + 1) {
-    int oldCapacity = stack->capacity;
-    stack->capacity = GROW_CAPACITY(stack->capacity);
-    stack->values =
-        GROW_ARRAY(Value, stack->values, oldCapacity, stack->capacity, arena);
-  }
-
-  stack->values[stack->count++] = value;
+void push(Stack *stack, Value value) {
+  HEAP_ARRAY_PUSH(stack, stack->values, Value, value);
 }
 
 Value pop(Stack *stack) { return stack->values[--stack->count]; }

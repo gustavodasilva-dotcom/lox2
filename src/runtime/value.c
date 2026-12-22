@@ -1,28 +1,16 @@
 #include <stdio.h>
 
-#include "memory.h"
+#include "array.h"
 #include "value.h"
 
-void initValueArray(ValueArray *array) {
-  array->capacity = 0;
-  array->count = 0;
-  array->values = NULL;
+void initValueArray(ValueArray *array) { ARRAY_INIT(array, array->values); }
+
+void writeValueArray(ValueArray *array, Value value) {
+  HEAP_ARRAY_PUSH(array, array->values, Value, value);
 }
 
-void writeValueArray(ValueArray *array, Value value, Arena *arena) {
-  if (array->capacity < array->count + 1) {
-    int oldCapacity = array->capacity;
-    array->capacity = GROW_CAPACITY(oldCapacity);
-    array->values =
-        GROW_ARRAY(Value, array->values, oldCapacity, array->capacity, arena);
-  }
-
-  array->values[array->count++] = value;
-}
-
-void freeValueArray(ValueArray *array, Arena *arena) {
-  FREE_ARRAY(Value, array->values, array->capacity, arena);
-  initValueArray(array);
+void freeValueArray(ValueArray *array) {
+  HEAP_ARRAY_FREE(array, array->values, Value);
 }
 
 void printValue(Value value) { printf("%g", value); }

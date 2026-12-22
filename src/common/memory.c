@@ -1,29 +1,14 @@
 #include <stdlib.h>
-#include <string.h>
 
 #include "memory.h"
 
-void *reallocateArray(void *pointer, Arena *arena, size_t oldCount,
-                      size_t newCount, size_t align) {
-  void *result = reallocate(arena, newCount, align);
-  if (result == NULL) {
+void *reallocate(void *pointer, size_t oldSize, size_t newSize) {
+  if (newSize == 0) {
+    free(pointer);
     return NULL;
   }
 
-  if (oldCount > 0) {
-    memcpy(result, pointer, oldCount);
-  }
-
-  return result;
-}
-
-void *reallocate(Arena *arena, size_t newCount, size_t align) {
-  if (newCount == 0) {
-    freeArena(arena);
-    return NULL;
-  }
-
-  void *result = allocateArena(arena, newCount, align);
+  void *result = realloc(pointer, newSize);
   if (result == NULL) {
     exit(1);
   }

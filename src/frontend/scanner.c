@@ -1,17 +1,15 @@
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "assert.h"
+#include "array.h"
 #include "common.h"
-#include "memory.h"
 #include "scanner.h"
 
 static void pushMode(ModeStack *modeStack, ScanMode mode, Arena *arena);
 
 static void initModeStack(ModeStack *modeStack, Arena *arena) {
-  modeStack->count = 0;
-  modeStack->capacity = 0;
-  modeStack->modes = NULL;
+  ARRAY_INIT(modeStack, modeStack->modes);
   pushMode(modeStack, MODE_CODE, arena);
 }
 
@@ -25,18 +23,11 @@ static ScanMode peekMode(ModeStack *modeStack) {
 }
 
 static void pushMode(ModeStack *modeStack, ScanMode mode, Arena *arena) {
-  if (modeStack->capacity < modeStack->count + 1) {
-    int oldCapacity = modeStack->capacity;
-    modeStack->capacity = GROW_CAPACITY(oldCapacity);
-    modeStack->modes = GROW_ARRAY(ScanMode, modeStack->modes, oldCapacity,
-                                  modeStack->capacity, arena);
-  }
-
-  modeStack->modes[modeStack->count++] = mode;
+  ARRAY_ARENA_PUSH(modeStack, modeStack->modes, ScanMode, mode, arena);
 }
 
 static void popMode(ModeStack *modeStack) {
-  assert(modeStack->count > 1);  
+  assert(modeStack->count > 1);
   modeStack->count--;
 }
 
@@ -378,4 +369,78 @@ Token scanToken(Scanner *scanner) {
   }
 
   return errorToken(scanner, "Unexpected character.");
+}
+
+static const char *tokenTypeName(TokenType type) {
+  static const char *names[] = {
+      "LEFT_PAREN",
+      "RIGHT_PAREN",
+      "LEFT_BRACE",
+      "RIGHT_BRACE",
+      "COMMA",
+      "DOT",
+      "MINUS",
+      "PLUS",
+      "SEMICOLON",
+      "SLASH",
+      "STAR",
+      "BANG",
+      "BANG_EQUAL",
+      "EQUAL",
+      "EQUAL_EQUAL",
+      "GREATER",
+      "GREATER_EQUAL",
+      "LESS",
+      "LESS_EQUAL",
+      "IDENTIFIER",
+      "STRING_START",
+      "STRING_END",
+      "INTERPOLATION_START",
+      "INTERPOLATION_END",
+      "STRING_TEXT",
+      "NUMBER",
+      "AND",
+      "CLASS",
+      "ELSE",
+      "FALSE",
+      "FOR",
+      "FUN",
+      "IF",
+      "NIL",
+      "OR",
+      "PRINT",
+      "RETURN",
+      "SUPER",
+      "THIS",
+      "TRUE",
+      "VAR",
+      "WHILE",
+      "ERROR",
+      "EOF",
+  };
+
+  return names[type];
+}
+
+int dumpToken(Token *token, int line) {
+  if (token->line != line) {
+    printf("%4d ", token->line);
+    line = token->line;
+  } else {
+    printf("   | ");
+  }
+  printf("%3d %-20s ", token->column, tokenTypeName(token->type));
+
+  putchar('\'');
+  for (int i = 0; i < token->length; i++) {
+    char c = token->start[i];
+    if (c == '\n') {
+      fputs("\\n", stdout);
+    } else {
+      putchar(c);
+    }
+  }
+  printf("'\n");
+
+  return line;
 }
