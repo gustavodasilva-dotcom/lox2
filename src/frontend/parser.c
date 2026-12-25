@@ -110,7 +110,8 @@ static Expr *expression(Parser *parser, Scanner *scanner, Arena *arena);
 static Expr *string(Parser *parser, Scanner *scanner, Arena *arena) {
   // An empty string has no TOKEN_STRING_TEXT between its delimiters.
   if (match(parser, scanner, TOKEN_STRING_END)) {
-    return newStringLiteral(arena, 0, parser->previous.start);
+    return newStringLiteral(arena, makeLocation(parser->previous), 0,
+                            parser->previous.start);
   }
 
   ExprArray parts;
@@ -121,8 +122,10 @@ static Expr *string(Parser *parser, Scanner *scanner, Arena *arena) {
   while (!check(parser, TOKEN_STRING_END) && !isAtEnd(parser)) {
     if (match(parser, scanner, TOKEN_STRING_TEXT)) {
       Token text = parser->previous;
-      writeExprArray(&parts, newStringLiteral(arena, text.length, text.start),
-                     arena);
+      writeExprArray(
+          &parts,
+          newStringLiteral(arena, makeLocation(text), text.length, text.start),
+          arena);
       continue;
     }
 
@@ -149,7 +152,7 @@ static Expr *string(Parser *parser, Scanner *scanner, Arena *arena) {
     return parts.items[0];
   }
 
-  return newJoinedStringLiteral(arena, parts);
+  return newJoinedStringLiteral(arena, parts.items[0]->location, parts);
 }
 
 static Identifier identifierLiteral(Parser *parser) {
@@ -158,11 +161,13 @@ static Identifier identifierLiteral(Parser *parser) {
 
 static Expr *super(Parser *parser, Scanner *scanner, Arena *arena) {
   consume(parser, scanner, TOKEN_DOT, "Expected '.' after 'super'.");
+  Token dot = parser->previous;
+
   consume(parser, scanner, TOKEN_IDENTIFIER,
           "Expected superclass method name.");
-
   Identifier method = identifierLiteral(parser);
-  return newSuperLiteral(arena, method);
+
+  return newSuperLiteral(arena, makeLocation(dot), method);
 }
 
 static Expr *grouping(Parser *parser, Scanner *scanner, Arena *arena) {
@@ -170,25 +175,25 @@ static Expr *grouping(Parser *parser, Scanner *scanner, Arena *arena) {
 
   consume(parser, scanner, TOKEN_RIGHT_PAREN, "Expected ')' after expression.");
 
-  return newGroupingExpr(arena, expr);
+  return newGroupingExpr(arena, expr->location, expr);
 }
 
 static Expr *primary(Parser *parser, Scanner *scanner, Arena *arena) {
   if (match(parser, scanner, TOKEN_FALSE)) {
-    return newBooleanLiteral(arena, false);
+    return newBooleanLiteral(arena, makeLocation(parser->previous), false);
   }
 
   if (match(parser, scanner, TOKEN_TRUE)) {
-    return newBooleanLiteral(arena, true);
+    return newBooleanLiteral(arena, makeLocation(parser->previous), true);
   }
 
   if (match(parser, scanner, TOKEN_NIL)) {
-    return newNilLiteral(arena);
+    return newNilLiteral(arena, makeLocation(parser->previous));
   }
 
   if (match(parser, scanner, TOKEN_NUMBER)) {
     double number = strtod(parser->previous.start, NULL);
-    return newNumberLiteral(arena, number);
+    return newNumberLiteral(arena, makeLocation(parser->previous), number);
   }
 
   if (match(parser, scanner, TOKEN_STRING_START)) {
@@ -200,7 +205,13 @@ static Expr *primary(Parser *parser, Scanner *scanner, Arena *arena) {
   }
 
   if (match(parser, scanner, TOKEN_THIS)) {
-    return newThisLiteral(arena);
+    return newThisLiteral(arena, makeLocation(parser->previous));
+  }
+
+  if (match(parser, scanner, TOKEN_IDENTIFIER)) {
+    Token name = parser->previous;
+    return newVariableExpr(arena, makeLocation(name),
+                           newIdentifier(name.length, name.start));
   }
 
   if (match(parser, scanner, TOKEN_LEFT_PAREN)) {
@@ -211,15 +222,59 @@ static Expr *primary(Parser *parser, Scanner *scanner, Arena *arena) {
   return NULL;
 }
 
+static Expr *finishCall(Parser *parser, Scanner *scanner, Arena *arena,
+                        Expr *callee) {
+  ExprArray arguments;
+  initExprArray(&arguments);
+
+  if (!check(parser, TOKEN_RIGHT_PAREN)) {
+    do {
+      if (arguments.count >= 255) {
+        errorAtCurrent(parser, "Can't have more than 255 arguments.");
+      }
+
+      Expr *expr = expression(parser, scanner, arena);
+      writeExprArray(&arguments, expr, arena);
+    } while (match(parser, scanner, TOKEN_COMMA));
+  }
+
+  consume(parser, scanner, TOKEN_RIGHT_PAREN, "Expected ')' after arguments.");
+
+  return newCallExpr(arena, callee->location, callee, arguments);
+}
+
+static Expr *call(Parser *parser, Scanner *scanner, Arena *arena) {
+  Expr *expr = primary(parser, scanner, arena);
+
+  while (true) {
+    if (match(parser, scanner, TOKEN_LEFT_PAREN)) {
+      expr = finishCall(parser, scanner, arena, expr);
+    } else if (match(parser, scanner, TOKEN_DOT)) {
+      Token dot = parser->previous;
+
+      consume(parser, scanner, TOKEN_IDENTIFIER,
+              "Expected a property name after '.'.");
+      Token name = parser->previous;
+
+      expr = newGetExpr(arena, makeLocation(dot), expr,
+                        newIdentifier(name.length, name.start));
+    } else {
+      break;
+    }
+  }
+
+  return expr;
+}
+
 static Expr *unary(Parser *parser, Scanner *scanner, Arena *arena) {
   if (match(parser, scanner, TOKEN_BANG) ||
       match(parser, scanner, TOKEN_MINUS)) {
     Token operator= parser->previous;
     Expr *right = unary(parser, scanner, arena);
-    return newUnaryExpr(arena, operator, right);
+    return newUnaryExpr(arena, makeLocation(operator), operator, right);
   }
 
-  return primary(parser, scanner, arena);
+  return call(parser, scanner, arena);
 }
 
 static Expr *factor(Parser *parser, Scanner *scanner, Arena *arena) {
@@ -229,7 +284,7 @@ static Expr *factor(Parser *parser, Scanner *scanner, Arena *arena) {
          match(parser, scanner, TOKEN_STAR)) {
     Token operator= parser->previous;
     Expr *right = unary(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
   }
 
   return expr;
@@ -242,7 +297,7 @@ static Expr *term(Parser *parser, Scanner *scanner, Arena *arena) {
          match(parser, scanner, TOKEN_PLUS)) {
     Token operator= parser->previous;
     Expr *right = factor(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
   }
 
   return expr;
@@ -257,7 +312,7 @@ static Expr *comparison(Parser *parser, Scanner *scanner, Arena *arena) {
          match(parser, scanner, TOKEN_LESS_EQUAL)) {
     Token operator= parser->previous;
     Expr *right = term(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
   }
 
   return expr;
@@ -270,7 +325,7 @@ static Expr *equality(Parser *parser, Scanner *scanner, Arena *arena) {
          match(parser, scanner, TOKEN_EQUAL_EQUAL)) {
     Token operator= parser->previous;
     Expr *right = comparison(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
   }
 
   return expr;
@@ -282,7 +337,7 @@ static Expr * and (Parser * parser, Scanner *scanner, Arena *arena) {
   while (match(parser, scanner, TOKEN_AND)) {
     Token operator= parser->previous;
     Expr *right = equality(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
   }
 
   return expr;
@@ -294,14 +349,39 @@ static Expr * or (Parser * parser, Scanner *scanner, Arena *arena) {
   while (match(parser, scanner, TOKEN_OR)) {
     Token operator= parser->previous;
     Expr *right = and(parser, scanner, arena);
-    expr = newBinaryExpr(arena, operator, expr, right);
+    expr = newBinaryExpr(arena, expr->location, operator, expr, right);
+  }
+
+  return expr;
+}
+
+static Expr *assignment(Parser *parser, Scanner *scanner, Arena *arena) {
+  Expr *expr = or (parser, scanner, arena);
+
+  if (match(parser, scanner, TOKEN_EQUAL)) {
+    Expr *value = assignment(parser, scanner, arena);
+
+    switch (expr->type) {
+    case EXPR_VARIABLE: {
+      Identifier name = AS_VARIABLE(expr).name;
+      return newAssignExpr(arena, expr->location, name, value);
+    }
+
+    case EXPR_GET: {
+      Identifier name = AS_GET(expr).name;
+      return newSetExpr(arena, expr->location, expr, name, value);
+    }
+
+    default:
+      errorAtCurrent(parser, "Invalid assignment target.");
+    }
   }
 
   return expr;
 }
 
 static Expr *expression(Parser *parser, Scanner *scanner, Arena *arena) {
-  return or (parser, scanner, arena);
+  return assignment(parser, scanner, arena);
 }
 
 static Stmt *expressionStatement(Parser *parser, Scanner *scanner,

@@ -11,9 +11,14 @@
 #define AS_JOINED_STRING(expr) expr->as.joinedString
 #define AS_SUPER(expr) expr->as.super
 #define AS_THIS(expr) expr->as.this
+#define AS_VARIABLE(expr) expr->as.variable
 #define AS_GROUPING(expr) expr->as.grouping
 #define AS_UNARY(expr) expr->as.unary
 #define AS_BINARY(expr) expr->as.binary
+#define AS_GET(expr) expr->as.get
+#define AS_CALL(expr) expr->as.call
+#define AS_ASSIGN(expr) expr->as.assign
+#define AS_SET(expr) expr->as.set
 
 #define AS_EXPRESSION(stmt) stmt->as.expression
 
@@ -26,6 +31,11 @@ typedef struct {
   int length;
   const char *chars;
 } Identifier;
+
+typedef struct {
+  int line;
+  int column;
+} Location;
 
 typedef struct {
   int count;
@@ -41,9 +51,14 @@ typedef enum {
   EXPR_JOINED_STRING,
   EXPR_SUPER,
   EXPR_THIS,
+  EXPR_VARIABLE,
   EXPR_GROUPING,
   EXPR_UNARY,
   EXPR_BINARY,
+  EXPR_GET,
+  EXPR_CALL,
+  EXPR_ASSIGN,
+  EXPR_SET,
 } ExprType;
 
 typedef struct {
@@ -64,6 +79,10 @@ typedef struct {
 } ExprThis;
 
 typedef struct {
+  Identifier name;
+} ExprVariable;
+
+typedef struct {
   Expr *expression;
 } ExprGrouping;
 
@@ -78,8 +97,30 @@ typedef struct {
   Expr *right;
 } ExprBinary;
 
+typedef struct {
+  Expr *object;
+  Identifier name;
+} ExprGet;
+
+typedef struct {
+  Expr *callee;
+  ExprArray arguments;
+} ExprCall;
+
+typedef struct {
+  Identifier name;
+  Expr *value;
+} ExprAssign;
+
+typedef struct {
+  Expr *object;
+  Identifier name;
+  Expr *value;
+} ExprSet;
+
 struct Expr {
   ExprType type;
+  Location location;
   union {
     bool boolean;
     double number;
@@ -87,9 +128,14 @@ struct Expr {
     ExprJoinedString joinedString;
     ExprSuper super;
     ExprThis this;
+    ExprVariable variable;
     ExprGrouping grouping;
     ExprUnary unary;
     ExprBinary binary;
+    ExprGet get;
+    ExprCall call;
+    ExprAssign assign;
+    ExprSet set;
   } as;
 };
 
@@ -113,7 +159,7 @@ struct Stmt {
   StmtType type;
   union {
     StmtExpr expression;
-  } as
+  } as;
 };
 
 // Collection functions
@@ -126,31 +172,50 @@ void initStmtArray(StmtArray *array);
 
 void writeStmtArray(StmtArray *array, Stmt *stmt, Arena *arena);
 
-// Identifier functions
+// Other functions
+
+Location makeLocation(Token token);
 
 Identifier newIdentifier(int length, const char *chars);
 
 // Expression functions
 
-Expr *newBooleanLiteral(Arena *arena, bool boolean);
+Expr *newBooleanLiteral(Arena *arena, Location location, bool boolean);
 
-Expr *newNilLiteral(Arena *arena);
+Expr *newNilLiteral(Arena *arena, Location location);
 
-Expr *newNumberLiteral(Arena *arena, double number);
+Expr *newNumberLiteral(Arena *arena, Location location, double number);
 
-Expr *newStringLiteral(Arena *arena, int length, const char *chars);
+Expr *newStringLiteral(Arena *arena, Location location, int length,
+                       const char *chars);
 
-Expr *newJoinedStringLiteral(Arena *arena, ExprArray exprs);
+Expr *newJoinedStringLiteral(Arena *arena, Location location, ExprArray exprs);
 
-Expr *newSuperLiteral(Arena *arena, Identifier method);
+Expr *newSuperLiteral(Arena *arena, Location location, Identifier method);
 
-Expr *newThisLiteral(Arena *arena);
+Expr *newThisLiteral(Arena *arena, Location location);
 
-Expr *newGroupingExpr(Arena *arena, Expr *expression);
+Expr *newVariableExpr(Arena *arena, Location location, Identifier name);
 
-Expr *newUnaryExpr(Arena *arena, Token operator, Expr * right);
+Expr *newGroupingExpr(Arena *arena, Location location, Expr *expression);
 
-Expr *newBinaryExpr(Arena *arena, Token operator, Expr * left, Expr *right);
+Expr *newUnaryExpr(Arena *arena, Location location, Token operator,
+                   Expr * right);
+
+Expr *newBinaryExpr(Arena *arena, Location location, Token operator,
+                    Expr * left, Expr *right);
+
+Expr *newGetExpr(Arena *arena, Location location, Expr *object,
+                 Identifier name);
+
+Expr *newCallExpr(Arena *arena, Location location, Expr *callee,
+                  ExprArray arguments);
+
+Expr *newAssignExpr(Arena *arena, Location location, Identifier name,
+                    Expr *value);
+
+Expr *newSetExpr(Arena *arena, Location location, Expr *object, Identifier name,
+                 Expr *value);
 
 // Statement functions
 

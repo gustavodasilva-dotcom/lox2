@@ -5,7 +5,7 @@
 #include "array.h"
 #include "ast.h"
 
-static Expr *newExpr(Arena *arena, ExprType type) {
+static Expr *newExpr(Arena *arena, ExprType type, Location location) {
   Expr *expr = ARENA_NEW(arena, Expr);
   if (expr == NULL) {
     exit(1);
@@ -37,6 +37,14 @@ void writeStmtArray(StmtArray *array, Stmt *stmt, Arena *arena) {
   ARRAY_ARENA_PUSH(array, array->items, Stmt *, stmt, arena);
 }
 
+Location makeLocation(Token token) {
+  Location location;
+  location.line = token.line;
+  location.column = token.column;
+
+  return location;
+}
+
 Identifier newIdentifier(int length, const char *chars) {
   Identifier identifier;
   identifier.length = length;
@@ -45,74 +53,121 @@ Identifier newIdentifier(int length, const char *chars) {
   return identifier;
 }
 
-Expr *newBooleanLiteral(Arena *arena, bool boolean) {
-  Expr *expr = newExpr(arena, EXPR_BOOLEAN);
+Expr *newBooleanLiteral(Arena *arena, Location location, bool boolean) {
+  Expr *expr = newExpr(arena, EXPR_BOOLEAN, location);
   expr->as.boolean = boolean;
 
   return expr;
 }
 
-Expr *newNilLiteral(Arena *arena) {
-  Expr *expr = newExpr(arena, EXPR_NIL);
+Expr *newNilLiteral(Arena *arena, Location location) {
+  Expr *expr = newExpr(arena, EXPR_NIL, location);
 
   return expr;
 }
 
-Expr *newNumberLiteral(Arena *arena, double number) {
-  Expr *expr = newExpr(arena, EXPR_NUMBER);
+Expr *newNumberLiteral(Arena *arena, Location location, double number) {
+  Expr *expr = newExpr(arena, EXPR_NUMBER, location);
   expr->as.number = number;
 
   return expr;
 }
 
-Expr *newStringLiteral(Arena *arena, int length, const char *chars) {
-  Expr *expr = newExpr(arena, EXPR_STRING);
+Expr *newStringLiteral(Arena *arena, Location location, int length,
+                       const char *chars) {
+  Expr *expr = newExpr(arena, EXPR_STRING, location);
   expr->as.string.length = length;
   expr->as.string.chars = chars;
 
   return expr;
 }
 
-Expr *newJoinedStringLiteral(Arena *arena, ExprArray exprs) {
-  Expr *expr = newExpr(arena, EXPR_JOINED_STRING);
+Expr *newJoinedStringLiteral(Arena *arena, Location location, ExprArray exprs) {
+  Expr *expr = newExpr(arena, EXPR_JOINED_STRING, location);
   expr->as.joinedString.exprs = exprs;
 
   return expr;
 }
 
-Expr *newSuperLiteral(Arena *arena, Identifier method) {
-  Expr *expr = newExpr(arena, EXPR_SUPER);
+Expr *newSuperLiteral(Arena *arena, Location location, Identifier method) {
+  Expr *expr = newExpr(arena, EXPR_SUPER, location);
   expr->as.super.method = method;
 
   return expr;
 }
 
-Expr *newThisLiteral(Arena *arena) {
-  Expr *expr = newExpr(arena, EXPR_THIS);
+Expr *newThisLiteral(Arena *arena, Location location) {
+  Expr *expr = newExpr(arena, EXPR_THIS, location);
 
   return expr;
 }
 
-Expr *newGroupingExpr(Arena *arena, Expr *expression) {
-  Expr *expr = newExpr(arena, EXPR_GROUPING);
+Expr *newVariableExpr(Arena *arena, Location location, Identifier name) {
+  Expr *expr = newExpr(arena, EXPR_VARIABLE, location);
+  expr->as.variable.name = name;
+
+  return expr;
+}
+
+Expr *newGroupingExpr(Arena *arena, Location location, Expr *expression) {
+  Expr *expr = newExpr(arena, EXPR_GROUPING, location);
   expr->as.grouping.expression = expression;
 
   return expr;
 }
 
-Expr *newUnaryExpr(Arena *arena, Token operator, Expr * right) {
-  Expr *expr = newExpr(arena, EXPR_UNARY);
+Expr *newUnaryExpr(Arena *arena, Location location, Token operator,
+                   Expr * right) {
+  Expr *expr = newExpr(arena, EXPR_UNARY, location);
   expr->as.unary.operator= operator;
   expr->as.unary.right = right;
 
   return expr;
 }
 
-Expr *newBinaryExpr(Arena *arena, Token operator, Expr * left, Expr *right) {
-  Expr *expr = newExpr(arena, EXPR_BINARY);
+Expr *newBinaryExpr(Arena *arena, Location location, Token operator,
+                    Expr * left, Expr *right) {
+  Expr *expr = newExpr(arena, EXPR_BINARY, location);
   expr->as.binary.operator= operator;
   expr->as.binary.left = left;
   expr->as.binary.right = right;
+
+  return expr;
+}
+
+Expr *newGetExpr(Arena *arena, Location location, Expr *object,
+                 Identifier name) {
+  Expr *expr = newExpr(arena, EXPR_GET, location);
+  expr->as.get.object = object;
+  expr->as.get.name = name;
+
+  return expr;
+}
+
+Expr *newCallExpr(Arena *arena, Location location, Expr *callee,
+                  ExprArray arguments) {
+  Expr *expr = newExpr(arena, EXPR_CALL, location);
+  expr->as.call.callee = callee;
+  expr->as.call.arguments = arguments;
+
+  return expr;
+}
+
+Expr *newAssignExpr(Arena *arena, Location location, Identifier name,
+                    Expr *value) {
+  Expr *expr = newExpr(arena, EXPR_ASSIGN, location);
+  expr->as.assign.name = name;
+  expr->as.assign.value = value;
+
+  return expr;
+}
+
+Expr *newSetExpr(Arena *arena, Location location, Expr *object, Identifier name,
+                 Expr *value) {
+  Expr *expr = newExpr(arena, EXPR_SET, location);
+  expr->as.set.object = object;
+  expr->as.set.name = name;
+  expr->as.set.value = value;
 
   return expr;
 }
@@ -156,6 +211,21 @@ static void printString(const ExprString *string) {
   putchar('"');
 }
 
+static void printToken(const Token *token) {
+  printf("%.*s", token->length, token->start);
+}
+
+static void printExpr(const Expr *expr);
+
+static void printExprArray(const char *name, const ExprArray *array) {
+  printf("(%s", name);
+  for (int i = 0; i < array->count; i++) {
+    putchar(' ');
+    printExpr(array->items[i]);
+  }
+  putchar(')');
+}
+
 static void printExpr(const Expr *expr) {
   switch (expr->type) {
   case EXPR_BOOLEAN:
@@ -163,7 +233,7 @@ static void printExpr(const Expr *expr) {
     break;
 
   case EXPR_NIL:
-    printf("(nil)");
+    fputs("(nil)", stdout);
     break;
 
   case EXPR_NUMBER:
@@ -171,23 +241,16 @@ static void printExpr(const Expr *expr) {
     break;
 
   case EXPR_STRING: {
-    const ExprString *string = AS_STRING(&expr);
+    const ExprString *string = &AS_STRING(expr);
     fputs("(string ", stdout);
     printString(string);
     putchar(')');
     break;
   }
 
-  case EXPR_JOINED_STRING: {
-    const ExprArray array = AS_JOINED_STRING(expr).exprs;
-    fputs("(joined-string", stdout);
-    for (int i = 0; i < array.count; i++) {
-      putchar(' ');
-      printExpr(array.items[i]);
-    }
-    putchar(')');
+  case EXPR_JOINED_STRING:
+    printExprArray("joined-string", &AS_JOINED_STRING(expr).exprs);
     break;
-  }
 
   case EXPR_SUPER:
     fputs("(super ", stdout);
@@ -196,29 +259,85 @@ static void printExpr(const Expr *expr) {
     break;
 
   case EXPR_THIS:
-    printf("(this)");
+    fputs("(this)", stdout);
     break;
 
-  case EXPR_GROUPING:
-    fputs("(grouping ", stdout);
-    printExpr(AS_GROUPING(expr).expression);
+  case EXPR_VARIABLE: {
+    const ExprVariable *variable = &AS_VARIABLE(expr);
+    fputs("(variable ", stdout);
+    printIdentifier(&variable->name);
     putchar(')');
     break;
+  }
+
+  case EXPR_GROUPING: {
+    const ExprGrouping *grouping = &AS_GROUPING(expr);
+    fputs("(grouping ", stdout);
+    printExpr(grouping->expression);
+    putchar(')');
+    break;
+  }
 
   case EXPR_UNARY: {
-    const ExprUnary *unary = AS_UNARY(&expr);
-    printf("(unary %.*s ", unary->operator.length, unary->operator.start);
+    const ExprUnary *unary = &AS_UNARY(expr);
+    fputs("(unary ", stdout);
+    printToken(&unary->operator);
+    putchar(' ');
     printExpr(unary->right);
     putchar(')');
     break;
   }
 
   case EXPR_BINARY: {
-    const ExprBinary *binary = AS_BINARY(&expr);
-    printf("(binary %.*s ", binary->operator.length, binary->operator.start);
+    const ExprBinary *binary = &AS_BINARY(expr);
+    fputs("(binary ", stdout);
+    printToken(&binary->operator);
+    putchar(' ');
     printExpr(binary->left);
     putchar(' ');
     printExpr(binary->right);
+    putchar(')');
+    break;
+  }
+
+  case EXPR_GET: {
+    const ExprGet *get = &AS_GET(expr);
+    fputs("(get ", stdout);
+    printExpr(get->object);
+    putchar(' ');
+    printIdentifier(&get->name);
+    putchar(')');
+    break;
+  }
+
+  case EXPR_CALL: {
+    const ExprCall *call = &AS_CALL(expr);
+    fputs("(call ", stdout);
+    printExpr(call->callee);
+    putchar(' ');
+    printExprArray("arguments", &call->arguments);
+    putchar(')');
+    break;
+  }
+
+  case EXPR_ASSIGN: {
+    const ExprAssign *assign = &AS_ASSIGN(expr);
+    fputs("(assign ", stdout);
+    printIdentifier(&assign->name);
+    putchar(' ');
+    printExpr(assign->value);
+    putchar(')');
+    break;
+  }
+
+  case EXPR_SET: {
+    const ExprSet *set = &AS_SET(expr);
+    fputs("(set ", stdout);
+    printExpr(set->object);
+    putchar(' ');
+    printIdentifier(&set->name);
+    putchar(' ');
+    printExpr(set->value);
     putchar(')');
     break;
   }
