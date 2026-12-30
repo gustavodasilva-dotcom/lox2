@@ -1,0 +1,13 @@
+class A {
+    fun a() {}
+
+    fun b() {}
+
+    fun c() {}
+}
+
+class B < A {
+    fun d() {
+        var r = 1 + 1;
+    }
+}

@@ -11,7 +11,7 @@
 #define AS_JOINED_STRING(expr) expr->as.joinedString
 #define AS_SUPER(expr) expr->as.super
 #define AS_THIS(expr) expr->as.this
-#define AS_VARIABLE(expr) expr->as.variable
+#define AS_VARIABLE_EXPR(expr) expr->as.variable
 #define AS_GROUPING(expr) expr->as.grouping
 #define AS_UNARY(expr) expr->as.unary
 #define AS_BINARY(expr) expr->as.binary
@@ -20,7 +20,12 @@
 #define AS_ASSIGN(expr) expr->as.assign
 #define AS_SET(expr) expr->as.set
 
+#define AS_CLASS(stmt) stmt->as.class
+#define AS_FUNCTION(stmt) stmt->as.function
+#define AS_VARIABLE_STMT(stmt) stmt->as.variable
 #define AS_EXPRESSION(stmt) stmt->as.expression
+#define AS_BLOCK(stmt) stmt->as.block
+#define AS_WHILE(stmt) stmt->as.whileLoop
 
 typedef struct Expr Expr;
 typedef struct Stmt Stmt;
@@ -31,6 +36,12 @@ typedef struct {
   int length;
   const char *chars;
 } Identifier;
+
+typedef struct {
+  int count;
+  int capacity;
+  Identifier *items;
+} IdentifierArray;
 
 typedef struct {
   int line;
@@ -148,21 +159,63 @@ typedef struct {
 } StmtArray;
 
 typedef enum {
+  STMT_CLASS,
+  STMT_FUNCTION,
+  STMT_VARIABLE,
+  STMT_BLOCK,
   STMT_EXPR,
+  STMT_WHILE,
 } StmtType;
+
+typedef struct {
+  Identifier name;
+  Expr *superclass;
+  StmtArray methods;
+} StmtClass;
+
+typedef struct {
+  Identifier name;
+  IdentifierArray parameters;
+  StmtArray body;
+} StmtFunction;
+
+typedef struct {
+  Identifier name;
+  Expr *initializer;
+} StmtVariable;
 
 typedef struct {
   Expr *expr;
 } StmtExpr;
 
+typedef struct {
+  StmtArray statements;
+} StmtBlock;
+
+typedef struct {
+  Expr *condition;
+  Stmt *body;
+} StmtWhile;
+
 struct Stmt {
   StmtType type;
+  Location location;
   union {
+    StmtClass class;
+    StmtFunction function;
+    StmtVariable variable;
+    StmtBlock block;
     StmtExpr expression;
+    StmtWhile whileLoop;
   } as;
 };
 
 // Collection functions
+
+void initIdentifierArray(IdentifierArray *array);
+
+void writeIdentifierArray(IdentifierArray *array, Identifier identifier,
+                          Arena *arena);
 
 void initExprArray(ExprArray *array);
 
@@ -219,7 +272,21 @@ Expr *newSetExpr(Arena *arena, Location location, Expr *object, Identifier name,
 
 // Statement functions
 
-Stmt *newExprStmt(Arena *arena, Expr *expr);
+Stmt *newClassStmt(Arena *arena, Location location, Identifier name,
+                   Expr *superclass, StmtArray methods);
+
+Stmt *newFunctionStmt(Arena *arena, Location location, Identifier name,
+                      IdentifierArray parameters, StmtArray body);
+
+Stmt *newVariableStmt(Arena *arena, Location location, Identifier name,
+                      Expr *initializer);
+
+Stmt *newBlockStmt(Arena *arena, Location location, StmtArray statements);
+
+Stmt *newExprStmt(Arena *arena, Location location, Expr *expr);
+
+Stmt *newWhileStmt(Arena *arena, Location location, Expr *condition,
+                   Stmt *body);
 
 void printStmtArray(const StmtArray *array);
 

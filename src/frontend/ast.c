@@ -12,17 +12,28 @@ static Expr *newExpr(Arena *arena, ExprType type, Location location) {
   }
 
   expr->type = type;
+  expr->location = location;
   return expr;
 }
 
-static Stmt *newStmt(Arena *arena, StmtType type) {
+static Stmt *newStmt(Arena *arena, StmtType type, Location location) {
   Stmt *stmt = ARENA_NEW(arena, Stmt);
   if (stmt == NULL) {
     exit(1);
   }
 
   stmt->type = type;
+  stmt->location = location;
   return stmt;
+}
+
+void initIdentifierArray(IdentifierArray *array) {
+  ARRAY_INIT(array, array->items);
+}
+
+void writeIdentifierArray(IdentifierArray *array, Identifier identifier,
+                          Arena *arena) {
+  ARRAY_ARENA_PUSH(array, array->items, Identifier, identifier, arena);
 }
 
 void initExprArray(ExprArray *array) { ARRAY_INIT(array, array->items); }
@@ -172,9 +183,54 @@ Expr *newSetExpr(Arena *arena, Location location, Expr *object, Identifier name,
   return expr;
 }
 
-Stmt *newExprStmt(Arena *arena, Expr *expr) {
-  Stmt *stmt = newStmt(arena, STMT_EXPR);
+Stmt *newClassStmt(Arena *arena, Location location, Identifier name,
+                   Expr *superclass, StmtArray methods) {
+  Stmt *stmt = newStmt(arena, STMT_CLASS, location);
+  stmt->as.class.name = name;
+  stmt->as.class.superclass = superclass;
+  stmt->as.class.methods = methods;
+
+  return stmt;
+}
+
+Stmt *newFunctionStmt(Arena *arena, Location location, Identifier name,
+                      IdentifierArray parameters, StmtArray body) {
+  Stmt *stmt = newStmt(arena, STMT_FUNCTION, location);
+  stmt->as.function.name = name;
+  stmt->as.function.parameters = parameters;
+  stmt->as.function.body = body;
+
+  return stmt;
+}
+
+Stmt *newVariableStmt(Arena *arena, Location location, Identifier name,
+                      Expr *initializer) {
+  Stmt *stmt = newStmt(arena, STMT_VARIABLE, location);
+  stmt->as.variable.name = name;
+  stmt->as.variable.initializer = initializer;
+
+  return stmt;
+}
+
+Stmt *newBlockStmt(Arena *arena, Location location, StmtArray statements) {
+  Stmt *stmt = newStmt(arena, STMT_BLOCK, location);
+  stmt->as.block.statements = statements;
+
+  return stmt;
+}
+
+Stmt *newExprStmt(Arena *arena, Location location, Expr *expr) {
+  Stmt *stmt = newStmt(arena, STMT_EXPR, location);
   stmt->as.expression.expr = expr;
+
+  return stmt;
+}
+
+Stmt *newWhileStmt(Arena *arena, Location location, Expr *condition,
+                   Stmt *body) {
+  Stmt *stmt = newStmt(arena, STMT_WHILE, location);
+  stmt->as.whileLoop.condition = condition;
+  stmt->as.whileLoop.body = body;
 
   return stmt;
 }
@@ -263,7 +319,7 @@ static void printExpr(const Expr *expr) {
     break;
 
   case EXPR_VARIABLE: {
-    const ExprVariable *variable = &AS_VARIABLE(expr);
+    const ExprVariable *variable = &AS_VARIABLE_EXPR(expr);
     fputs("(variable ", stdout);
     printIdentifier(&variable->name);
     putchar(')');
@@ -346,11 +402,83 @@ static void printExpr(const Expr *expr) {
 
 static void printStmt(const Stmt *stmt) {
   switch (stmt->type) {
+  case STMT_CLASS: {
+    const StmtClass *class = &AS_CLASS(stmt);
+    fputs("(class ", stdout);
+    printIdentifier(&class->name);
+    if (class->superclass != NULL) {
+      fputs(" (superclass ", stdout);
+      printExpr(class->superclass);
+      putchar(')');
+    }
+    fputs(" (body", stdout);
+    const StmtArray *methods = &class->methods;
+    for (int i = 0; i < methods->count; i++) {
+      putchar(' ');
+      printStmt(methods->items[i]);
+    }
+    fputs("))", stdout);
+    break;
+  }
+
+  case STMT_FUNCTION: {
+    const StmtFunction *function = &AS_FUNCTION(stmt);
+    fputs("(function ", stdout);
+    printIdentifier(&function->name);
+    fputs(" (parameters", stdout);
+    const IdentifierArray *parameters = &function->parameters;
+    for (int i = 0; i < parameters->count; i++) {
+      putchar(' ');
+      printIdentifier(&parameters->items[i]);
+    }
+    fputs(") (body", stdout);
+    const StmtArray *body = &function->body;
+    for (int i = 0; i < body->count; i++) {
+      putchar(' ');
+      printStmt(body->items[i]);
+    }
+    fputs("))", stdout);
+    break;
+  }
+
+  case STMT_VARIABLE: {
+    const StmtVariable *variable = &AS_VARIABLE_STMT(stmt);
+    fputs("(variable ", stdout);
+    printIdentifier(&variable->name);
+    putchar(' ');
+    if (variable->initializer != NULL) {
+      printExpr(variable->initializer);
+    }
+    putchar(')');
+    break;
+  }
+
+  case STMT_BLOCK: {
+    fputs("(block", stdout);
+    const StmtArray *statements = &AS_BLOCK(stmt).statements;
+    for (int i = 0; i < statements->count; i++) {
+      putchar(' ');
+      printStmt(statements->items[i]);
+    }
+    putchar(')');
+    break;
+  }
+
   case STMT_EXPR:
     fputs("(expression ", stdout);
     printExpr(AS_EXPRESSION(stmt).expr);
     putchar(')');
     break;
+
+  case STMT_WHILE: {
+    const StmtWhile *whileLoop = &AS_WHILE(stmt);
+    fputs("(while ", stdout);
+    printExpr(whileLoop->condition);
+    putchar(' ');
+    printStmt(whileLoop->body);
+    putchar(')');
+    break;
+  }
   }
 }
 

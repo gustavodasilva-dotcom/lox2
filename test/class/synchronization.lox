@@ -1,0 +1,9 @@
+class A {
+    var a = 1;
+
+    fun b() {}
+
+    fn c() {}
+
+    fun d() {}
+}
