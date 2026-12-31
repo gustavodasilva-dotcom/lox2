@@ -229,8 +229,32 @@ Stmt *newExprStmt(Arena *arena, Location location, Expr *expr) {
 Stmt *newWhileStmt(Arena *arena, Location location, Expr *condition,
                    Stmt *body) {
   Stmt *stmt = newStmt(arena, STMT_WHILE, location);
-  stmt->as.whileLoop.condition = condition;
-  stmt->as.whileLoop.body = body;
+  stmt->as.whileStmt.condition = condition;
+  stmt->as.whileStmt.body = body;
+
+  return stmt;
+}
+
+Stmt *newIfStmt(Arena *arena, Location location, Expr *condition,
+                Stmt *thenBranch, Stmt *elseBranch) {
+  Stmt *stmt = newStmt(arena, STMT_IF, location);
+  stmt->as.ifStmt.condition = condition;
+  stmt->as.ifStmt.thenBranch = thenBranch;
+  stmt->as.ifStmt.elseBranch = elseBranch;
+
+  return stmt;
+}
+
+Stmt *newPrintStmt(Arena *arena, Location location, Expr *value) {
+  Stmt *stmt = newStmt(arena, STMT_PRINT, location);
+  stmt->as.print.value = value;
+
+  return stmt;
+}
+
+Stmt *newReturnStmt(Arena *arena, Location location, Expr *value) {
+  Stmt *stmt = newStmt(arena, STMT_RETURN, location);
+  stmt->as.returnStmt.value = value;
 
   return stmt;
 }
@@ -476,6 +500,37 @@ static void printStmt(const Stmt *stmt) {
     printExpr(whileLoop->condition);
     putchar(' ');
     printStmt(whileLoop->body);
+    putchar(')');
+    break;
+  }
+
+  case STMT_IF: {
+    const StmtIf *ifStmt = &AS_IF(stmt);
+    fputs("(if ", stdout);
+    printExpr(ifStmt->condition);
+    putchar(' ');
+    printStmt(ifStmt->thenBranch);
+    if (ifStmt->elseBranch != NULL) {
+      putchar(' ');
+      printStmt(ifStmt->elseBranch);
+    }
+    putchar(')');
+    break;
+  }
+
+  case STMT_PRINT:
+    fputs("(print ", stdout);
+    printExpr(AS_PRINT(stmt).value);
+    putchar(')');
+    break;
+
+  case STMT_RETURN: {
+    const StmtReturn *returnStmt = &AS_RETURN(stmt);
+    fputs("(return", stdout);
+    if (returnStmt->value != NULL) {
+      putchar(' ');
+      printExpr(returnStmt->value);
+    }
     putchar(')');
     break;
   }

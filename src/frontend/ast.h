@@ -25,7 +25,10 @@
 #define AS_VARIABLE_STMT(stmt) stmt->as.variable
 #define AS_EXPRESSION(stmt) stmt->as.expression
 #define AS_BLOCK(stmt) stmt->as.block
-#define AS_WHILE(stmt) stmt->as.whileLoop
+#define AS_WHILE(stmt) stmt->as.whileStmt
+#define AS_IF(stmt) stmt->as.ifStmt
+#define AS_PRINT(stmt) stmt->as.print
+#define AS_RETURN(stmt) stmt->as.returnStmt
 
 typedef struct Expr Expr;
 typedef struct Stmt Stmt;
@@ -165,6 +168,9 @@ typedef enum {
   STMT_BLOCK,
   STMT_EXPR,
   STMT_WHILE,
+  STMT_IF,
+  STMT_PRINT,
+  STMT_RETURN,
 } StmtType;
 
 typedef struct {
@@ -197,6 +203,20 @@ typedef struct {
   Stmt *body;
 } StmtWhile;
 
+typedef struct {
+  Expr *condition;
+  Stmt *thenBranch;
+  Stmt *elseBranch;
+} StmtIf;
+
+typedef struct {
+  Expr *value;
+} StmtPrint;
+
+typedef struct {
+  Expr *value;
+} StmtReturn;
+
 struct Stmt {
   StmtType type;
   Location location;
@@ -206,7 +226,10 @@ struct Stmt {
     StmtVariable variable;
     StmtBlock block;
     StmtExpr expression;
-    StmtWhile whileLoop;
+    StmtWhile whileStmt;
+    StmtIf ifStmt;
+    StmtPrint print;
+    StmtReturn returnStmt;
   } as;
 };
 
@@ -287,6 +310,13 @@ Stmt *newExprStmt(Arena *arena, Location location, Expr *expr);
 
 Stmt *newWhileStmt(Arena *arena, Location location, Expr *condition,
                    Stmt *body);
+
+Stmt *newIfStmt(Arena *arena, Location location, Expr *condition,
+                Stmt *thenBranch, Stmt *elseBranch);
+
+Stmt *newPrintStmt(Arena *arena, Location location, Expr *value);
+
+Stmt *newReturnStmt(Arena *arena, Location location, Expr *value);
 
 void printStmtArray(const StmtArray *array);
 

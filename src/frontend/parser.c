@@ -387,13 +387,37 @@ static Expr *expression(Parser *parser, Scanner *scanner, Arena *arena) {
 
 static Stmt *declaration(Parser *parser, Scanner *scanner, Arena *arena);
 
+static bool isDeclarationBoundary(TokenType type) {
+  switch (type) {
+  case TOKEN_CLASS:
+  case TOKEN_FUN:
+  case TOKEN_VAR:
+  case TOKEN_FOR:
+  case TOKEN_IF:
+  case TOKEN_WHILE:
+  case TOKEN_PRINT:
+  case TOKEN_RETURN:
+    return true;
+
+  default:
+    return false;
+  }
+}
+
 static void synchronizeBlock(Parser *parser, Scanner *scanner) {
   // Reset panic mode.
   parser->panicMode = false;
 
+  // Forward-progress invariant.
+  advance(parser, scanner);
+
   int braceDepth = 0;
 
   while (!isAtEnd(parser)) {
+    if (parser->previous.type == TOKEN_SEMICOLON) {
+      return;
+    }
+
     if (check(parser, TOKEN_RIGHT_BRACE)) {
       if (braceDepth == 0) {
         // This closes the owning block; leave it for block();
@@ -412,22 +436,11 @@ static void synchronizeBlock(Parser *parser, Scanner *scanner) {
     }
 
     // Synchronization boundaries only apply at block declaration level.
-    if (braceDepth == 0) {
-      switch (parser->current.type) {
-      case TOKEN_CLASS:
-      case TOKEN_FUN:
-      case TOKEN_VAR:
-      case TOKEN_FOR:
-      case TOKEN_IF:
-      case TOKEN_WHILE:
-      case TOKEN_PRINT:
-      case TOKEN_RETURN:
-        return;
-
-      default:
-        advance(parser, scanner);
-      }
+    if (braceDepth == 0 && isDeclarationBoundary(parser->current.type)) {
+      return;
     }
+
+    advance(parser, scanner);
   }
 }
 
@@ -588,6 +601,7 @@ static Stmt *expressionStatement(Parser *parser, Scanner *scanner,
   if (expr == NULL) {
     return NULL;
   }
+  consume(parser, scanner, TOKEN_SEMICOLON, "Expected ';' after expression.");
 
   return newExprStmt(arena, expr->location, expr);
 }
@@ -606,8 +620,6 @@ static Stmt *forStatement(Parser *parser, Scanner *scanner, Arena *arena) {
     initializer = varDeclaration(parser, scanner, arena);
   } else {
     initializer = expressionStatement(parser, scanner, arena);
-    consume(parser, scanner, TOKEN_SEMICOLON,
-            "Expected ';' after loop initializer.");
   }
 
   Expr *condition = NULL;
@@ -663,9 +675,76 @@ static Stmt *forStatement(Parser *parser, Scanner *scanner, Arena *arena) {
   return body;
 }
 
+static Stmt *ifStatement(Parser *parser, Scanner *scanner, Arena *arena) {
+  Location location = makeLocation(parser->previous);
+
+  consume(parser, scanner, TOKEN_LEFT_PAREN, "Expected '(' after 'if'.");
+
+  Expr *condition = expression(parser, scanner, arena);
+  consume(parser, scanner, TOKEN_RIGHT_PAREN,
+          "Expected ')' after if condition.");
+
+  Stmt *thenBranch = statement(parser, scanner, arena);
+  Stmt *elseBranch = NULL;
+  if (match(parser, scanner, TOKEN_ELSE)) {
+    elseBranch = statement(parser, scanner, arena);
+  }
+
+  return newIfStmt(arena, location, condition, thenBranch, elseBranch);
+}
+
+static Stmt *printStatement(Parser *parser, Scanner *scanner, Arena *arena) {
+  Location location = makeLocation(parser->previous);
+
+  Expr *value = expression(parser, scanner, arena);
+  consume(parser, scanner, TOKEN_SEMICOLON, "Expected ';' after value.");
+
+  return newPrintStmt(arena, location, value);
+}
+
+static Stmt *returnStatement(Parser *parser, Scanner *scanner, Arena *arena) {
+  Location location = makeLocation(parser->previous);
+
+  Expr *value = NULL;
+  if (!check(parser, TOKEN_SEMICOLON)) {
+    value = expression(parser, scanner, arena);
+  }
+  consume(parser, scanner, TOKEN_SEMICOLON, "Expected ';' after return value.");
+
+  return newReturnStmt(arena, location, value);
+}
+
+static Stmt *whileStatement(Parser *parser, Scanner *scanner, Arena *arena) {
+  Location location = makeLocation(parser->previous);
+
+  consume(parser, scanner, TOKEN_LEFT_PAREN, "Expected '(' after 'while'.");
+  Expr *condition = expression(parser, scanner, arena);
+  consume(parser, scanner, TOKEN_RIGHT_PAREN, "Expected ')' after condition.");
+
+  Stmt *body = statement(parser, scanner, arena);
+
+  return newWhileStmt(arena, location, condition, body);
+}
+
 static Stmt *statement(Parser *parser, Scanner *scanner, Arena *arena) {
   if (match(parser, scanner, TOKEN_FOR)) {
     return forStatement(parser, scanner, arena);
+  }
+
+  if (match(parser, scanner, TOKEN_IF)) {
+    return ifStatement(parser, scanner, arena);
+  }
+
+  if (match(parser, scanner, TOKEN_PRINT)) {
+    return printStatement(parser, scanner, arena);
+  }
+
+  if (match(parser, scanner, TOKEN_RETURN)) {
+    return returnStatement(parser, scanner, arena);
+  }
+
+  if (match(parser, scanner, TOKEN_WHILE)) {
+    return whileStatement(parser, scanner, arena);
   }
 
   if (match(parser, scanner, TOKEN_LEFT_BRACE)) {
@@ -692,10 +771,11 @@ static Stmt *declaration(Parser *parser, Scanner *scanner, Arena *arena) {
   return statement(parser, scanner, arena);
 }
 
-static void synchronize(Parser *parser, Scanner *scanner) {
+static void synchronizeTopLevel(Parser *parser, Scanner *scanner) {
   // Reset panic mode.
   parser->panicMode = false;
 
+  // Forward-progress invariant.
   advance(parser, scanner);
 
   while (!isAtEnd(parser)) {
@@ -703,20 +783,11 @@ static void synchronize(Parser *parser, Scanner *scanner) {
       return;
     }
 
-    switch (parser->current.type) {
-    case TOKEN_CLASS:
-    case TOKEN_FUN:
-    case TOKEN_VAR:
-    case TOKEN_FOR:
-    case TOKEN_IF:
-    case TOKEN_WHILE:
-    case TOKEN_PRINT:
-    case TOKEN_RETURN:
+    if (isDeclarationBoundary(parser->current.type)) {
       return;
-
-    default:
-      advance(parser, scanner);
     }
+
+    advance(parser, scanner);
   }
 }
 
@@ -739,7 +810,7 @@ void parse(const char *source, Arena *arena, Arguments *arguments) {
   while (!isAtEnd(&parser)) {
     Stmt *stmt = declaration(&parser, &scanner, arena);
     if (parser.panicMode) {
-      synchronize(&parser, &scanner);
+      synchronizeTopLevel(&parser, &scanner);
     } else {
       writeStmtArray(&stmtArray, stmt, arena);
     }
